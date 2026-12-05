@@ -3,7 +3,7 @@ name: Build SiBanjir APK
 on:
   push:
     branches: [ main ]
-  workflow_dispatch:
+  workflow_dispatch:   # bisa dijalankan manual dari tab Actions
 
 jobs:
   build:
@@ -15,115 +15,34 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
-          cache: 'npm'
+          node-version: 18
+          cache: npm
 
-      - name: Setup Java 17
-        uses: actions/setup-java@v5
+      - name: Setup Java 17 (wajib untuk cordova-android 12 / AGP)
+        uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
-          java-version: '17'
+          distribution: temurin
+          java-version: 17
 
-      ###########################################################
-      # GANTI action setup-android dengan instalasi manual
-      ###########################################################
-      - name: Install Android SDK Manual
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependensi Cordova
         run: |
-          echo "Memulai instalasi Android SDK..."
-          
-          # Tentukan lokasi instalasi
-          ANDROID_HOME=$HOME/android-sdk
-          mkdir -p $ANDROID_HOME && echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
-          
-          # Unduh commandline-tools
-          mkdir -p $ANDROID_HOME/cmdline-tools
-          cd $ANDROID_HOME/cmdline-tools
-          wget -q https://dl.google.com/android/repository/commandlinetools-linux-12266719_latest.zip
-          unzip -q commandlinetools-linux-12266719_latest.zip
-          mv cmdline-tools latest
-          rm commandlinetools-linux-12266719_latest.zip
-          
-          # Tambahkan ke PATH
-          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> $GITHUB_PATH
-          echo "$ANDROID_HOME/platform-tools" >> $GITHUB_PATH
-          
-          echo "✅ Android SDK Command-line Tools terpasang"
+          npm ci || npm install
+          npx cordova --version
 
-      - name: Terima Lisensi & Install Platform Tools
+      - name: Tambah platform Android & siapkan plugin
         run: |
-          sdkmanager --sdk_root=$ANDROID_HOME --licenses <<EOF
-y
-y
-y
-y
-y
-y
-y
-EOF
-          sdkmanager --sdk_root=$ANDROID_HOME "platform-tools" "platforms;android-34" "build-tools;34.0.0"
-          echo "✅ SDK Platform & Tools terpasang"
-
-      ###########################################################
-      # Lanjut ke Cordova
-      ###########################################################
-      - name: Install Cordova CLI
-        run: npm install -g cordova
-
-      - name: Cek Struktur Folder
-        run: |
-          ls -la
-          if [ ! -d "www" ]; then
-            echo "⚠️ Folder www tidak ditemukan — membuat minimal..."
-            mkdir www
-            echo "<html><body><h1>SiBanjir</h1></body></html>" > www/index.html
-          fi
-
-      - name: Siapkan config.xml & package.json
-        run: |
-          if [ ! -f config.xml ]; then
-            cat > config.xml << 'EOF'
-<?xml version='1.0' encoding='utf-8'?>
-<widget id="com.sibanjir.app" version="1.0.0">
-    <name>SiBanjir</name>
-    <description>Aplikasi SiBanjir - Sistem Informasi Banjir</description>
-    <content src="index.html" />
-    <access origin="*" />
-    <preference name="ScrollEnabled" value="false" />
-</widget>
-EOF
-          fi
-          
-          if [ ! -f package.json ]; then
-            cat > package.json << 'EOF'
-{
-  "name": "sinufrep",
-  "version": "1.0.0",
-  "displayName": "SiBanjir",
-  "devDependencies": {
-    "cordova-android": "^12.0.0"
-  }
-}
-EOF
-          fi
-
-      - name: Tambah Platform Android
-        run: |
-          cordova platform remove android || true
-          cordova platform add android
+          npx cordova platform add android
+          npx cordova prepare android
 
       - name: Build APK (debug)
-        run: cordova build android --debug
-
-      - name: Cek Lokasi APK
-        run: |
-          find platforms -name "*.apk" -type f
-          ls -la platforms/android/app/build/outputs/apk/debug/ 2>/dev/null || ls -la platforms/android/build/outputs/apk/debug/ 2>/dev/null
+        run: npx cordova build android --debug
 
       - name: Upload APK sebagai artifact
         uses: actions/upload-artifact@v4
         with:
           name: sibanjir-debug-apk
-          path: |
-            platforms/android/app/build/outputs/apk/debug/app-debug.apk
-            platforms/android/build/outputs/apk/debug/app-debug.apk
+          path: platforms/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
