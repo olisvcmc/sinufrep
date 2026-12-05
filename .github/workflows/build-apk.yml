@@ -15,7 +15,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 18
+          node-version: 20
           cache: 'npm'
 
       - name: Setup Java 17
@@ -24,51 +24,39 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          cmdline-tools-version: '12266719'
-          accept-android-sdk-licenses: true
-          # ⚠️ HAPUS 'tools' karena sudah dihapus Google!
-          packages: 'platform-tools'
+      - name: Install Cordova secara Global
+        run: npm install -g cordova
 
-      - name: Periksa & Siapkan package.json
+      - name: Cek Struktur Folder
         run: |
           ls -la
+          echo "Isi folder www:"
+          ls -la www/ || echo "⚠️ Folder www tidak ditemukan!"
+
+      - name: Siapkan package.json
+        run: |
           if [ ! -f package.json ]; then
-            echo "⚠️ package.json tidak ditemukan — membuat file baru..."
             cat > package.json << 'EOF'
 {
   "name": "sinufrep",
   "version": "1.0.0",
   "displayName": "SiBanjir",
-  "description": "Aplikasi SiBanjir - Sistem Informasi Banjir",
-  "scripts": {
-    "prepare": "cordova prepare"
-  },
   "devDependencies": {
-    "cordova": "^12.0.0",
-    "cordova-android": "^12.0.0"
+    "cordova-android": "^13.0.0"
   }
 }
 EOF
           fi
-          cat package.json
 
-      - name: Install dependensi Cordova
+      - name: Tambah Platform Android
         run: |
-          npm install
-          npx cordova --version
+          cordova platform remove android || true
+          cordova platform add android@13
 
-      - name: Tambah platform Android & siapkan plugin
-        run: |
-          npx cordova platform add android --no-resource-copy || true
-          npx cordova prepare android
+      - name: Build APK Debug
+        run: cordova build android --debug
 
-      - name: Build APK (debug)
-        run: npx cordova build android --debug
-
-      - name: Upload APK sebagai artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: sibanjir-debug-apk
