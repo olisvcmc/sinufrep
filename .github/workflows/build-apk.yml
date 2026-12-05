@@ -3,7 +3,7 @@ name: Build SiBanjir APK
 on:
   push:
     branches: [ main ]
-  workflow_dispatch:   # bisa dijalankan manual dari tab Actions
+  workflow_dispatch:
 
 jobs:
   build:
@@ -18,7 +18,7 @@ jobs:
           node-version: 18
           cache: 'npm'
 
-      - name: Setup Java 17 (wajib untuk cordova-android 12 / AGP)
+      - name: Setup Java 17
         uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
@@ -26,6 +26,10 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+
+      - name: Terima Lisensi Android SDK
+        run: |
+          yes | sdkmanager --licenses || true
 
       - name: Periksa & Siapkan package.json
         run: |
