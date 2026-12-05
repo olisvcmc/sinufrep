@@ -26,10 +26,11 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
-
-      - name: Terima Lisensi Android SDK
-        run: |
-          yes | sdkmanager --licenses || true
+        with:
+          cmdline-tools-version: '12266719'
+          accept-android-sdk-licenses: true
+          # ⚠️ HAPUS 'tools' karena sudah dihapus Google!
+          packages: 'platform-tools'
 
       - name: Periksa & Siapkan package.json
         run: |
