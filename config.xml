@@ -1,0 +1,38 @@
+<?xml version='1.0' encoding='utf-8'?>
+<widget id="com.vcmc.nufrep" version="1.0.1" xmlns="http://www.w3.org/ns/widgets" xmlns:cdv="http://cordova.apache.org/ns/1.0">
+    <name>Nufrep</name>
+    <description>SiBanjir - Pelaporan Banjir Masyarakat</description>
+    <author email="dev@example.com" href="https://example.com">VCMC Team</author>
+    <content src="index.html" />
+
+    <!-- Izin akses jaringan & API server -->
+    <access origin="*" />
+    <allow-intent href="http://*/*" />
+    <allow-intent href="https://*/*" />
+    <allow-intent href="tel:*" />
+    <allow-intent href="sms:*" />
+    <allow-intent href="mailto:*" />
+    <allow-intent href="geo:*" />
+    <allow-intent href="whatsapp:*" />
+
+    <preference name="AndroidPersistentFileLocation" value="Compatibility" />
+    <preference name="AndroidInsecureFileModeEnabled" value="true" />
+    <preference name="LoadUrlTimeoutValue" value="60000" />
+
+    <platform name="android">
+        <icon src="resources/android/icon/nufrep.png" />
+    </platform>
+    <platform name="ios">
+        <allow-intent href="itms:*" />
+        <allow-intent href="itms-apps:*" />
+        <preference name="BackupWebStorage" value="none" />
+    </platform>
+
+    <plugin name="cordova-plugin-statusbar" spec="^4.0.0" />
+    <plugin name="cordova-plugin-camera" spec="^7.0.0" />
+    <plugin name="cordova-plugin-media-capture" spec="^5.0.0" />
+    <plugin name="cordova-plugin-file" spec="^8.0.0" />
+    <plugin name="cordova-plugin-geolocation" spec="^5.0.0" />
+    <engine name="android" spec="^12.0.0" />
+    <engine name="browser" spec="^7.0.0" />
+</widget>

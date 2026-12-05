@@ -1,0 +1,888 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0d6efd">
+<title>SiBanjir - Pelaporan Banjir Masyarakat</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<style>
+:root{
+  --bg:#f4f7fb; --card:#ffffff; --text:#1a2332; --muted:#6b7a90;
+  --primary:#0d6efd; --primary-d:#0a58ca; --accent:#06b6d4;
+  --danger:#dc3545; --warn:#f59e0b; --ok:#16a34a;
+  --border:#e2e8f0; --shadow:0 4px 16px rgba(15,40,80,.10);
+}
+[data-theme="dark"]{
+  --bg:#0f172a; --card:#1e293b; --text:#e2e8f0; --muted:#94a3b8;
+  --primary:#3b82f6; --primary-d:#2563eb; --accent:#22d3ee;
+  --border:#334155; --shadow:0 4px 16px rgba(0,0,0,.45);
+}
+[data-theme="ocean"]{
+  --bg:#062a40; --card:#0b3a57; --text:#e0f2fe; --muted:#7dd3fc;
+  --primary:#0ea5e9; --primary-d:#0284c7; --accent:#2dd4bf;
+  --border:#155e75; --shadow:0 4px 16px rgba(0,20,40,.5);
+}
+[data-theme="forest"]{
+  --bg:#10281c; --card:#17392a; --text:#ecfdf5; --muted:#86efac;
+  --primary:#16a34a; --primary-d:#15803d; --accent:#4ade80;
+  --border:#1e4d35; --shadow:0 4px 16px rgba(0,20,10,.5);
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+body{font-family:'Segoe UI',system-ui,sans-serif;color:var(--text);height:100vh;overflow:hidden;transition:background .3s,color .3s;display:flex;align-items:center;justify-content:center;padding:24px 12px;
+  background:#2b3444;background-image:radial-gradient(circle at 20% 20%,#3b4a63 0%,transparent 50%),radial-gradient(circle at 80% 80%,#22304a 0%,transparent 50%);}
+#app{max-width:400px;width:100%;height:min(840px,92vh);min-height:600px;position:relative;padding-bottom:80px;
+  background:var(--bg);border:11px solid #14171c;border-radius:46px;overflow:hidden;
+  box-shadow:0 0 0 3px #3a3f47,0 0 0 6px #1a1d22,0 40px 90px rgba(0,0,0,.6),inset 0 0 0 2px rgba(255,255,255,.06);}
+#app::before{content:'';position:absolute;top:10px;left:50%;transform:translateX(-50%);width:118px;height:26px;background:#14171c;border-radius:20px;z-index:700;}
+#app::after{content:'';position:absolute;right:-14px;top:130px;width:3px;height:70px;background:#3a3f47;border-radius:3px;z-index:0;}
+.hidden{display:none!important;}
+
+/* ===== SPLASH & AUTH ===== */
+#splash{position:absolute;inset:0;background:linear-gradient(160deg,#0d6efd,#06b6d4);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:999;color:#fff;}
+#splash .logo{font-size:64px;margin-bottom:12px;animation:float 2s ease-in-out infinite;}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
+#splash h1{font-size:28px;margin-bottom:6px;}
+#splash p{opacity:.85;margin-bottom:32px;}
+#splash .spinner{width:36px;height:36px;border:4px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:spin 1s linear infinite;}
+/* ===== LOGIN SCREEN ===== */
+#loginScreen{position:absolute;inset:0;background:linear-gradient(160deg,#0d6efd,#06b6d4);display:none;flex-direction:column;align-items:center;justify-content:center;z-index:998;color:#fff;padding:30px;}
+#loginScreen .logo{font-size:56px;margin-bottom:10px;animation:float 2s ease-in-out infinite;}
+#loginScreen h1{font-size:26px;margin-bottom:4px;}
+#loginScreen>p{opacity:.85;margin-bottom:22px;font-size:13px;}
+.login-card{background:rgba(255,255,255,.14);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.25);border-radius:20px;padding:22px;width:100%;}
+.login-card input{width:100%;padding:13px 14px;border:none;border-radius:12px;margin-bottom:12px;font-size:15px;outline:none;font-family:inherit;}
+.login-card .btn{margin-bottom:10px;}
+.login-card small{display:block;text-align:center;font-size:11px;opacity:.85;line-height:1.5;}
+#loginErr{display:none;background:rgba(220,38,38,.9);border-radius:10px;color:#fff;font-size:12px;padding:8px 12px;margin-bottom:12px;}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ===== HEADER ===== */
+header{position:absolute;top:0;left:0;right:0;z-index:500;background:var(--card);padding:44px 18px 14px;display:flex;align-items:center;gap:12px;box-shadow:var(--shadow);}
+header .hlogo{width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,var(--primary),var(--accent));display:flex;align-items:center;justify-content:center;color:#fff;font-size:18px;}
+header h2{font-size:17px;flex:1;}
+.icon-btn{width:40px;height:40px;border-radius:12px;border:1px solid var(--border);background:transparent;color:var(--text);cursor:pointer;font-size:16px;transition:.2s;}
+.icon-btn:active{transform:scale(.92);}
+#syncBadge{font-size:11px;padding:4px 10px;border-radius:20px;font-weight:600;}
+#syncBadge.online{background:#dcfce7;color:#15803d;}
+#syncBadge.offline{background:#fee2e2;color:#b91c1c;}
+
+/* ===== SECTIONS ===== */
+.page{padding:110px 16px 100px;position:absolute;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;}
+.page-title{font-size:20px;font-weight:700;margin-bottom:4px;}
+.page-sub{color:var(--muted);font-size:13px;margin-bottom:16px;}
+
+/* ===== STATS ===== */
+.stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px;}
+.stat{background:var(--card);border-radius:14px;padding:14px 8px;text-align:center;box-shadow:var(--shadow);}
+.stat .num{font-size:22px;font-weight:800;color:var(--primary);}
+.stat .lbl{font-size:10px;color:var(--muted);margin-top:4px;}
+
+/* ===== REPORT CARD ===== */
+.report-card{background:var(--card);border-radius:16px;padding:14px;margin-bottom:12px;box-shadow:var(--shadow);border:1px solid var(--border);}
+.report-card .rc-top{display:flex;gap:12px;}
+.report-card .thumb{width:64px;height:64px;border-radius:12px;object-fit:cover;flex-shrink:0;background:var(--border);}
+.rc-body{flex:1;min-width:0;}
+.rc-title{font-weight:700;font-size:14px;margin-bottom:2px;}
+.rc-loc{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:4px;margin-bottom:6px;}
+.rc-meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+.badge{font-size:10px;font-weight:700;padding:4px 10px;border-radius:20px;}
+.badge.sev-rendah{background:#dbeafe;color:#1d4ed8;}
+.badge.sev-sedang{background:#fef3c7;color:#b45309;}
+.badge.sev-tinggi{background:#fee2e2;color:#b91c1c;}
+.badge.sev-kritis{background:#7f1d1d;color:#fecaca;}
+.st{font-size:10px;font-weight:700;padding:4px 10px;border-radius:20px;display:inline-flex;align-items:center;gap:5px;}
+.st i{font-size:8px;}
+.st-terkirim{background:#e2e8f0;color:#475569;}
+.st-diverifikasi{background:#dbeafe;color:#1d4ed8;}
+.st-ditindaklanjuti{background:#fef3c7;color:#b45309;}
+.st-selesai{background:#dcfce7;color:#15803d;}
+.st-pending{background:#fee2e2;color:#b91c1c;}
+.rc-time{font-size:11px;color:var(--muted);}
+.media-count{font-size:11px;color:var(--muted);margin-top:6px;}
+
+/* ===== FORM ===== */
+.form-group{margin-bottom:16px;}
+.form-label{font-size:13px;font-weight:600;margin-bottom:8px;display:flex;align-items:center;gap:6px;}
+.form-label .req{color:var(--danger);}
+input[type=text],input[type=tel],textarea,select{width:100%;padding:13px 14px;border:1.5px solid var(--border);border-radius:12px;background:var(--card);color:var(--text);font-size:15px;font-family:inherit;outline:none;transition:border .2s;}
+input:focus,textarea:focus,select:focus{border-color:var(--primary);}
+textarea{resize:vertical;min-height:90px;}
+.sev-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;}
+.sev-opt{border:2px solid var(--border);border-radius:12px;padding:12px 4px;text-align:center;cursor:pointer;transition:.2s;font-size:12px;font-weight:600;}
+.sev-opt.active{border-color:var(--primary);background:color-mix(in srgb,var(--primary) 12%,transparent);}
+.sev-opt .ico{font-size:20px;display:block;margin-bottom:4px;}
+
+/* MEDIA UPLOAD */
+.media-box{border:2px dashed var(--border);border-radius:14px;padding:16px;text-align:center;cursor:pointer;transition:.2s;}
+.media-box:active{border-color:var(--primary);}
+.media-box .mi{font-size:32px;color:var(--primary);margin-bottom:6px;}
+.media-box p{font-size:12px;color:var(--muted);}
+.media-actions{display:flex;gap:10px;margin-bottom:12px;}
+.media-actions .media-box{flex:1;padding:14px 6px;}
+.preview-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px;}
+.preview-item{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;border:1px solid var(--border);}
+.preview-item img,.preview-item video{width:100%;height:100%;object-fit:cover;}
+.preview-item .del{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.65);color:#fff;border:none;cursor:pointer;font-size:10px;}
+.preview-item .type-tag{position:absolute;bottom:4px;left:4px;font-size:9px;background:rgba(0,0,0,.65);color:#fff;padding:2px 6px;border-radius:6px;}
+
+/* MAP */
+#map{height:260px;width:100%;border-radius:14px;border:1.5px solid var(--border);z-index:1;}
+.map-wrap{position:relative;}
+.coords-chip{position:absolute;top:10px;right:10px;z-index:400;background:var(--card);border:1px solid var(--border);padding:5px 10px;border-radius:20px;font-size:11px;font-weight:600;box-shadow:var(--shadow);}
+
+/* BUTTONS */
+.btn{width:100%;padding:15px;border:none;border-radius:14px;font-size:15px;font-weight:700;cursor:pointer;transition:.2s;display:flex;align-items:center;justify-content:center;gap:8px;}
+.btn:active{transform:scale(.98);}
+.btn-primary{background:var(--primary);color:#fff;box-shadow:0 4px 12px color-mix(in srgb,var(--primary) 40%,transparent);}
+.btn-outline{background:transparent;color:var(--primary);border:1.5px solid var(--primary);}
+.btn-sm{padding:9px 14px;font-size:13px;width:auto;border-radius:10px;}
+
+/* BOTTOM NAV */
+#bottomnav{position:absolute;bottom:0;left:0;width:100%;background:var(--card);display:flex;box-shadow:0 -4px 20px rgba(0,0,0,.12);z-index:600;border-top:1px solid var(--border);}
+.nav-item{flex:1;padding:10px 0 14px;text-align:center;cursor:pointer;color:var(--muted);transition:.2s;}
+.nav-item.active{color:var(--primary);}
+.nav-item i{font-size:20px;display:block;margin-bottom:3px;}
+.nav-item span{font-size:10px;font-weight:600;}
+.nav-item .fab{width:52px;height:52px;border-radius:50%;background:linear-gradient(135deg,var(--primary),var(--accent));color:#fff;display:flex;align-items:center;justify-content:center;margin:-30px auto 3px;font-size:22px;box-shadow:0 6px 16px color-mix(in srgb,var(--primary) 50%,transparent);border:4px solid var(--card);}
+
+/* TOAST */
+#toast{position:fixed;top:110px;left:50%;transform:translateX(-50%) translateY(-20px);background:var(--text);color:var(--bg);padding:12px 22px;border-radius:30px;font-size:13px;font-weight:600;opacity:0;transition:.3s;z-index:999;pointer-events:none;max-width:90%;}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+
+/* MODAL */
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:800;display:flex;align-items:flex-end;justify-content:center;opacity:0;pointer-events:none;transition:.25s;}
+.modal.open{opacity:1;pointer-events:auto;}
+.modal-sheet{background:var(--card);width:100%;max-width:480px;border-radius:24px 24px 0 0;padding:22px;max-height:85vh;overflow-y:auto;transform:translateY(100%);transition:.3s;}
+.modal.open .modal-sheet{transform:translateY(0);}
+.modal-sheet h3{margin-bottom:16px;font-size:18px;}
+.theme-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px;}
+.theme-opt{border:2.5px solid var(--border);border-radius:14px;padding:12px 6px;text-align:center;cursor:pointer;font-size:11px;font-weight:600;transition:.2s;}
+.theme-opt.active{border-color:var(--primary);}
+.theme-dot{width:32px;height:32px;border-radius:50%;margin:0 auto 6px;}
+.sheet-handle{width:40px;height:4px;background:var(--border);border-radius:4px;margin:0 auto 16px;}
+
+/* DETAIL */
+.detail-hero{width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:14px;margin-bottom:14px;background:var(--border);}
+.detail-row{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--border);font-size:13px;}
+.detail-row .di{width:34px;height:34px;border-radius:10px;background:color-mix(in srgb,var(--primary) 12%,transparent);color:var(--primary);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:14px;}
+.detail-row .dt{color:var(--muted);font-size:11px;}
+.detail-row .dd{font-weight:600;}
+.timeline{position:relative;padding-left:26px;margin-top:8px;}
+.timeline::before{content:'';position:absolute;left:8px;top:8px;bottom:8px;width:2px;background:var(--border);}
+.tl-item{position:relative;padding-bottom:18px;}
+.tl-item::before{content:'';position:absolute;left:-24px;top:4px;width:12px;height:12px;border-radius:50%;background:var(--border);border:2px solid var(--card);}
+.tl-item.done::before{background:var(--ok);}
+.tl-item .tl-t{font-size:13px;font-weight:700;}
+.tl-item .tl-d{font-size:11px;color:var(--muted);margin-top:2px;}
+
+/* KNOWLEDGE */
+.k-card{background:var(--card);border:1px solid var(--border);border-radius:16px;margin-bottom:12px;box-shadow:var(--shadow);overflow:hidden;}
+.k-head{display:flex;align-items:center;gap:12px;padding:14px;cursor:pointer;}
+.k-ico{width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,var(--primary),var(--accent));color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;}
+.k-head .kt{font-weight:700;font-size:14px;}
+.k-head .ks{font-size:12px;color:var(--muted);}
+.k-head .chev{margin-left:auto;color:var(--muted);transition:.25s;}
+.k-card.open .chev{transform:rotate(180deg);}
+.k-body{display:none;padding:0 14px 14px;font-size:13px;}
+.k-card.open .k-body{display:block;}
+.k-sec{font-size:11px;font-weight:700;color:var(--primary);text-transform:uppercase;letter-spacing:.4px;margin:14px 0 6px;}
+.k-body ul{padding-left:18px;line-height:1.55;}
+.k-doc{display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--border);border-radius:12px;margin-bottom:8px;cursor:pointer;}
+.k-doc:active{background:color-mix(in srgb,var(--primary) 8%,transparent);}
+.k-doc .kd-ico{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;flex-shrink:0;}
+.k-doc.pdf .kd-ico{background:#dc2626;}
+.k-doc.ppt .kd-ico{background:#ea580c;}
+.k-doc .dn{font-weight:600;font-size:13px;}
+.k-doc .dm{font-size:11px;color:var(--muted);}
+.k-doc .kd-dl{margin-left:auto;width:34px;height:34px;border-radius:10px;border:1px solid var(--border);color:var(--primary);display:flex;align-items:center;justify-content:center;text-decoration:none;flex-shrink:0;}
+.reader{display:flex;flex-direction:column;height:85vh;}
+.reader iframe{flex:1;width:100%;border:1.5px solid var(--border);border-radius:12px;background:#fff;}
+.reader-actions{display:flex;gap:10px;margin-top:12px;}
+.reader-actions a{flex:1;text-decoration:none;}
+</style>
+</head>
+<body data-theme="light">
+
+<div id="app" class="hidden">
+<div id="splash">
+  <div class="logo"><i class="fa-solid fa-house-flood-water"></i></div>
+  <h1>SiBanjir</h1>
+  <p>Lapor Banjir • Cepat & Terintegrasi</p>
+  <div class="spinner"></div>
+</div>
+<div id="loginScreen">
+  <div class="logo"><i class="fa-solid fa-house-flood-water"></i></div>
+  <h1>SiBanjir</h1>
+  <p>Masuk untuk melaporkan banjir di wilayah Anda</p>
+  <div class="login-card">
+    <div id="loginErr"></div>
+    <input type="text" id="loginNama" placeholder="Nama lengkap Anda" maxlength="80">
+    <input type="tel" id="loginTelp" placeholder="No. HP / WA (08xxxxxxxxxx)" maxlength="20">
+    <button class="btn btn-primary" id="loginBtn" onclick="doLogin()"><i class="fa-solid fa-right-to-bracket"></i> Masuk</button>
+    <small>Laporan Anda otomatis terkirim ke platform KMP NUFReP<br>dan diverifikasi oleh petugas Admin kota.</small>
+  </div>
+</div>
+<header>
+  <div class="hlogo"><i class="fa-solid fa-house-flood-water"></i></div>
+  <h2 id="pageTitle">Beranda</h2>
+  <span id="syncBadge" class="online"><i class="fa-solid fa-wifi"></i> Online</span>
+  <button class="icon-btn" onclick="openModal('settingsModal')"><i class="fa-solid fa-gear"></i></button>
+</header>
+
+<!-- ============ HOME ============ -->
+<div id="page-home" class="page">
+  <div class="stat-grid">
+    <div class="stat"><div class="num" id="stTotal">0</div><div class="lbl">Total</div></div>
+    <div class="stat"><div class="num" id="stProses" style="color:var(--warn)">0</div><div class="lbl">Proses</div></div>
+    <div class="stat"><div class="num" id="stSelesai" style="color:var(--ok)">0</div><div class="lbl">Selesai</div></div>
+    <div class="stat"><div class="num" id="stPending" style="color:var(--danger)">0</div><div class="lbl">Pending</div></div>
+  </div>
+  <div class="report-card" style="display:flex;align-items:center;gap:14px;">
+    <div style="flex:1">
+      <div style="font-weight:700;margin-bottom:3px;">Lihat Peta Sebaran Banjir</div>
+      <div style="font-size:12px;color:var(--muted)">Titik laporan warga di sekitar Anda</div>
+    </div>
+    <button class="btn btn-primary btn-sm" onclick="goPage('map')"><i class="fa-solid fa-map-location-dot"></i> Buka</button>
+  </div>
+  <div class="page-title" style="margin-top:18px">Laporan Terbaru</div>
+  <div class="page-sub">Riwayat pelaporan Anda</div>
+  <div id="homeReports"></div>
+</div>
+
+<!-- ============ FORM ============ -->
+<div id="page-form" class="page hidden">
+  <div class="page-title">Buat Laporan Banjir</div>
+  <div class="page-sub">Lengkapi informasi di bawah ini. Kolom bertanda <span style="color:var(--danger)">*</span> wajib diisi.</div>
+
+  <div class="form-group">
+    <div class="form-label"><i class="fa-solid fa-user"></i> Nama Pelapor <span class="req">*</span></div>
+    <input type="text" id="fNama" placeholder="Nama lengkap Anda">
+  </div>
+  <div class="form-group">
+    <div class="form-label"><i class="fa-solid fa-phone"></i> No. HP / WA <span class="req">*</span></div>
+    <input type="tel" id="fTelp" placeholder="08xxxxxxxxxx">
+  </div>
+
+  <div class="form-group">
+    <div class="form-label"><i class="fa-solid fa-triangle-exclamation"></i> Tingkat Keparahan <span class="req">*</span></div>
+    <div class="sev-grid" id="sevGrid">
+      <div class="sev-opt" data-sev="Rendah"><span class="ico">💧</span>Rendah</div>
+      <div class="sev-opt" data-sev="Sedang"><span class="ico">🌊</span>Sedang</div>
+      <div class="sev-opt active" data-sev="Tinggi"><span class="ico">🌊</span>Tinggi</div>
+      <div class="sev-opt" data-sev="Kritis"><span class="ico">🚨</span>Kritis</div>
+    </div>
+  </div>
+
+  <div class="form-group">
+    <div class="form-label"><i class="fa-solid fa-camera"></i> Foto Kejadian <span class="req">*</span> <span style="font-weight:400;color:var(--muted)">(bisa lebih dari 1)</span></div>
+    <div class="media-actions">
+      <div class="media-box" onclick="pickMedia('foto',true)">
+        <div class="mi"><i class="fa-solid fa-camera"></i></div><p><b>Ambil Foto</b><br>Kamera</p>
+      </div>
+      <div class="media-box" onclick="document.getElementById('fFoto').click()">
+        <div class="mi"><i class="fa-solid fa-image"></i></div><p><b>Upload Foto</b><br>Galeri</p>
+      </div>
+    </div>
+    <input type="file" id="fFoto" accept="image/*" multiple class="hidden" onchange="handleMedia(this,'foto')">
+    <div class="preview-grid" id="fotoPreview"></div>
+  </div>
+
+  <div class="form-group">
+    <div class="form-label"><i class="fa-solid fa-video"></i> Video Kejadian <span style="font-weight:400;color:var(--muted)">(opsional, lebih dari 1)</span></div>
+    <div class="media-actions">
+      <div class="media-box" onclick="pickMedia('video',true)">
+        <div class="mi"><i class="fa-solid fa-video"></i></div><p><b>Rekam Video</b><br>Kamera</p>
+      </div>
+      <div class="media-box" onclick="document.getElementById('fVideo').click()">
+        <div class="mi"><i class="fa-solid fa-folder-open"></i></div><p><b>Upload Video</b><br>Galeri</p>
+      </div>
+    </div>
+    <input type="file" id="fVideo" accept="video/*" multiple class="hidden" onchange="handleMedia(this,'video')">
+    <div class="preview-grid" id="videoPreview"></div>
+  </div>
+
+  <div class="form-group map-wrap">
+    <div class="form-label"><i class="fa-solid fa-location-crosshairs"></i> Lokasi Kejadian (Geotagging) <span class="req">*</span></div>
+    <div style="position:relative"><div id="map"></div>
+    <div class="coords-chip" id="coordsChip"><i class="fa-solid fa-location-dot"></i> -</div></div>
+    <button class="btn btn-outline btn-sm" style="margin-top:10px" onclick="getLocation(true)">
+      <i class="fa-solid fa-crosshairs"></i> Ambil Lokasi GPS Saya
+    </button>
+    <div style="font-size:11px;color:var(--muted);margin-top:8px"><i class="fa-solid fa-hand-pointer"></i> Atau ketuk peta untuk menandai lokasi banjir</div>
+  </div>
+
+  <div class="form-group">
+    <div class="form-label"><i class="fa-solid fa-note-sticky"></i> Deskripsi Kejadian <span class="req">*</span></div>
+    <textarea id="fDesk" placeholder="Contoh: Air setinggi 50cm merendam Jl. Merdeka, mengalir deras dari arah sungai..."></textarea>
+  </div>
+
+  <button class="btn btn-primary" onclick="submitReport()" id="btnSubmit">
+    <i class="fa-solid fa-paper-plane"></i> Kirim Laporan
+  </button>
+</div>
+
+<!-- ============ MAP PAGE ============ -->
+<div id="page-map" class="page hidden" style="padding:106px 0 96px;">
+  <div style="padding:16px 16px 0">
+    <div class="page-title">Peta Sebaran Banjir</div>
+    <div class="page-sub">Titik-titik laporan masyarakat (klik titik untuk detail)</div>
+  </div>
+  <div id="bigmap" style="height:calc(100% - 130px);min-height:340px;margin:0 16px;border-radius:16px;border:1.5px solid var(--border);z-index:1;"></div>
+</div>
+
+<!-- ============ REPORTS ============ -->
+<div id="page-reports" class="page hidden">
+  <div class="page-title">Laporan Saya</div>
+  <div class="page-sub">Pantau status tindak lanjut laporan</div>
+  <div id="reportList"></div>
+</div>
+
+<!-- ============ KNOWLEDGE ============ -->
+<div id="page-knowledge" class="page hidden">
+  <div class="page-title">Knowledge Banjir</div>
+  <div class="page-sub">Pengetahuan banjir 6 kota: Medan, Manado, Banjarmasin, Bima, Gorontalo, Semarang. Ketuk kota untuk membaca ringkasan, lalu buka atau unduh dokumen PDF/PPT.</div>
+  <div id="knowledgeList"></div>
+</div>
+
+<!-- ============ BOTTOM NAV ============ -->
+<nav id="bottomnav">
+  <div class="nav-item active" data-page="home" onclick="goPage('home')"><i class="fa-solid fa-house"></i><span>Beranda</span></div>
+  <div class="nav-item" data-page="map" onclick="goPage('map')"><i class="fa-solid fa-map"></i><span>Peta</span></div>
+  <div class="nav-item" data-page="form" onclick="goPage('form')"><div class="fab"><i class="fa-solid fa-plus"></i></div><span>Lapor</span></div>
+  <div class="nav-item" data-page="reports" onclick="goPage('reports')"><i class="fa-solid fa-file-lines"></i><span>Laporan</span></div>
+  <div class="nav-item" data-page="knowledge" onclick="goPage('knowledge')"><i class="fa-solid fa-book-open"></i><span>Knowledge</span></div>
+</nav>
+</div>
+
+<!-- ============ SETTINGS MODAL ============ -->
+<div class="modal" id="settingsModal" onclick="if(event.target===this)closeModal('settingsModal')">
+  <div class="modal-sheet">
+    <div class="sheet-handle"></div>
+    <h3><i class="fa-solid fa-gear"></i> Pengaturan</h3>
+    <div class="form-label" style="margin-bottom:10px"><i class="fa-solid fa-palette"></i> Tema Aplikasi</div>
+    <div class="theme-grid">
+      <div class="theme-opt active" data-theme="light" onclick="setTheme('light')"><div class="theme-dot" style="background:linear-gradient(135deg,#f4f7fb 50%,#0d6efd 50%)"></div>Terang</div>
+      <div class="theme-opt" data-theme="dark" onclick="setTheme('dark')"><div class="theme-dot" style="background:linear-gradient(135deg,#0f172a 50%,#3b82f6 50%)"></div>Gelap</div>
+      <div class="theme-opt" data-theme="ocean" onclick="setTheme('ocean')"><div class="theme-dot" style="background:linear-gradient(135deg,#062a40 50%,#0ea5e9 50%)"></div>Laut</div>
+      <div class="theme-opt" data-theme="forest" onclick="setTheme('forest')"><div class="theme-dot" style="background:linear-gradient(135deg,#10281c 50%,#16a34a 50%)"></div>Hutan</div>
+    </div>
+    <div class="form-label" style="margin-bottom:10px"><i class="fa-solid fa-rotate"></i> Sinkronisasi</div>
+    <button class="btn btn-outline" style="margin-bottom:12px" onclick="syncNow()"><i class="fa-solid fa-arrows-rotate"></i> Sinkronkan Sekarang</button>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:16px" id="syncInfo">Laporan tersimpan otomatis. Saat offline, laporan masuk antrian dan terkirim otomatis saat koneksi kembali.</div>
+    <button class="btn btn-outline" style="margin-bottom:10px;color:var(--danger);border-color:var(--danger)" onclick="sbLogout()"><i class="fa-solid fa-right-from-bracket"></i> Keluar Akun</button>
+    <button class="btn btn-primary" onclick="closeModal('settingsModal')">Selesai</button>
+  </div>
+</div>
+
+<!-- ============ DETAIL MODAL ============ -->
+<div class="modal" id="detailModal" onclick="if(event.target===this)closeModal('detailModal')">
+  <div class="modal-sheet" id="detailContent"></div>
+</div>
+
+<!-- ============ DOC READER MODAL ============ -->
+<div class="modal" id="docModal" onclick="if(event.target===this)closeDoc()">
+  <div class="modal-sheet reader">
+    <div class="sheet-handle"></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px">
+      <h3 id="docTitle" style="margin:0;font-size:15px"></h3>
+      <button class="icon-btn" onclick="closeDoc()"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <iframe id="docFrame" title="Dokumen"></iframe>
+    <div class="reader-actions">
+      <a id="docOpen" class="btn btn-outline btn-sm" target="_blank" rel="noopener"><i class="fa-solid fa-up-right-from-square"></i> Buka di tab baru</a>
+      <a id="docDl" class="btn btn-primary btn-sm" download><i class="fa-solid fa-download"></i> Unduh</a>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+/* ================= API & LOGIN WARGA ================= */
+//window.SB_API='https://10.18.26.107/sibanjir/api';   // <- sesuaikan URL server API Anda
+window.SB_API='https://olisvcmc.net/nufrep2/api';   // <- sesuaikan URL server API Anda
+
+let SB_SESSION=null;
+try{SB_SESSION=JSON.parse(localStorage.getItem('sb_session')||'null');}catch(e){}
+function sbApi(path,method,data){
+  const opt={method:method||'GET',headers:{'Content-Type':'application/json'}};
+  if(SB_SESSION&&SB_SESSION.token)opt.headers['Authorization']='Bearer '+SB_SESSION.token;
+  if(data)opt.body=JSON.stringify(SB_SESSION&&SB_SESSION.token?Object.assign({token:SB_SESSION.token},data):data);
+  return fetch(SB_API+'/'+path,opt).then(async r=>{const t=await r.text();
+    try{return JSON.parse(t);}catch(e){return {ok:false,error:'Server tidak membalas JSON (HTTP '+r.status+')'};}});
+}
+async function doLogin(){
+  const nama=loginNama.value.trim(),telp=loginTelp.value.trim(),digits=telp.replace(/\D/g,'');
+  const err=document.getElementById('loginErr');
+  if(!nama||digits.length<9||digits.length>15){err.textContent='Isi nama dan no. HP yang valid (9-15 digit).';err.style.display='block';return;}
+  err.style.display='none';loginBtn.disabled=true;
+  try{
+    const r=await sbApi('auth.php?action=login_warga','POST',{nama,phone:telp});
+    if(!r.ok)throw new Error(r.error||'Login gagal');
+    SB_SESSION=r.data;localStorage.setItem('sb_session',JSON.stringify(r.data));
+    enterApp();toast('Selamat datang, '+r.data.nama+'!');
+  }catch(e){err.textContent='⚠️ '+(e.message||e);err.style.display='block';}
+  finally{loginBtn.disabled=false;}
+}
+function sbLogout(){localStorage.removeItem('sb_session');location.reload();}
+function enterApp(){
+  document.getElementById('loginScreen').style.display='none';
+  loadFromServer();                       // tarik laporan dari server (status terbaru)
+}
+/* konversi status server -> status tampilan mobile */
+function sbMapStatus(st){return {pending:'terkirim',proses:'ditindaklanjuti',selesai:'selesai'}[st]||'terkirim';}
+const sbRound=n=>Math.round(Number(n)*1e6)/1e6;
+// Foto diperkecil di perangkat (maks 1600 px, JPEG) agar ringan; foto & video dikirim sebagai BERKAS (multipart),
+// bukan teks base64 di dalam JSON — cara lama itu melewati batas ukuran request server sehingga lampiran tidak masuk.
+function sbShrink(file){
+  return new Promise((resolve,reject)=>{
+    const fallback=()=>{                                 // mis. HEIC yang tidak bisa didekode browser: kirim apa adanya bila wajar
+      if(file.size>8*1024*1024)return reject(new Error('Foto terlalu besar dan tidak dapat diperkecil'));
+      const fr=new FileReader();fr.onload=()=>resolve({blob:file,dataUrl:fr.result});fr.onerror=()=>reject(new Error('Foto tidak terbaca'));fr.readAsDataURL(file);
+    };
+    const url=URL.createObjectURL(file),img=new Image();
+    img.onload=()=>{
+      const k=Math.min(1,1600/Math.max(img.width,img.height)),c=document.createElement('canvas');
+      c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
+      const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);
+      URL.revokeObjectURL(url);
+      c.toBlob(b=>{if(!b)return fallback();resolve({blob:b,dataUrl:c.toDataURL('image/jpeg',0.82)});},'image/jpeg',0.82);
+    };
+    img.onerror=()=>{URL.revokeObjectURL(url);fallback();};
+    img.src=url;
+  });
+}
+function sbProg(p,label){
+  let b=document.getElementById('upBar');
+  if(!b){b=document.createElement('div');b.id='upBar';
+    b.style.cssText='position:fixed;left:12px;right:12px;bottom:84px;z-index:9999;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:10px 12px;font-size:12px;box-shadow:0 6px 20px rgba(0,0,0,.35);display:none';
+    b.innerHTML='<div id="upTxt"></div><div style="height:6px;border-radius:4px;background:var(--border);margin-top:6px;overflow:hidden"><i id="upFill" style="display:block;height:100%;width:0;background:var(--primary)"></i></div>';
+    document.body.appendChild(b);}
+  if(p===null){b.style.display='none';return;}
+  b.style.display='block';document.getElementById('upTxt').textContent=label||('Mengunggah lampiran… '+p+'%');document.getElementById('upFill').style.width=p+'%';
+}
+function sbUpload(path,fd,onProg){
+  return new Promise(resolve=>{
+    const x=new XMLHttpRequest();x.open('POST',SB_API+'/'+path);
+    if(SB_SESSION&&SB_SESSION.token)x.setRequestHeader('Authorization','Bearer '+SB_SESSION.token);
+    x.upload.onprogress=e=>{if(e.lengthComputable&&onProg)onProg(Math.round(e.loaded/e.total*100));};
+    x.onload=()=>{let j=null;try{j=JSON.parse(x.responseText);}catch(e){}
+      if(j)return resolve(j);
+      resolve({ok:false,error:x.status===413?'Berkas terlalu besar untuk server — kecilkan video atau naikkan batas upload server (php.ini / nginx client_max_body_size)':'Server tidak membalas JSON (HTTP '+x.status+')'});};
+    x.onerror=()=>resolve({ok:false,error:'Tidak dapat terhubung ke server'});
+    x.ontimeout=()=>resolve({ok:false,error:'Waktu unggah habis — sinyal lemah atau berkas terlalu besar'});
+    x.timeout=10*60*1000;x.send(fd);
+  });
+}
+async function sbUploadReport(r,onProg){
+  const fd=new FormData();
+  fd.append('id',r.id);fd.append('nama',r.nama);fd.append('hp',r.telp||'');fd.append('ket',r.desk||r.deskripsi||'');
+  fd.append('sev',r.sev);fd.append('lat',r.lat);fd.append('lng',r.lng);
+  if(SB_SESSION&&SB_SESSION.token)fd.append('token',SB_SESSION.token);     // cadangan bila header Authorization dibuang server
+  let sent=0,skipped=0;
+  for(const m of (r.media||[])){
+    try{
+      if(m.isVideo){
+        const f=m.file||(m.dataUrl&&/^(blob|data):/.test(m.dataUrl)?await (await fetch(m.dataUrl)).blob():null);
+        if(f){fd.append('video[]',f,m.name||'video.mp4');sent++;}else skipped++;
+      }else{
+        const b=m.blob||await (await fetch(m.dataUrl)).blob();
+        fd.append('foto[]',b,(m.name||'foto.jpg').replace(/\.\w+$/,'')+'.jpg');sent++;
+      }
+    }catch(e){console.warn('lampiran:',e);skipped++;}
+  }
+  const res=await sbUpload('reports.php?action=create',fd,onProg);
+  res._sent=sent;res._skipped=skipped;return res;
+}
+function sbMsgMedia(res){                                      // ringkasan hasil unggah lampiran
+  const got=(res.data&&res.data.media)||0;
+  if(res._sent&&got<res._sent)return ' ⚠ hanya '+got+' dari '+res._sent+' lampiran diterima server';
+  if(res._skipped)return ' ⚠ '+res._skipped+' lampiran (video offline) tidak terkirim';
+  return got?' • '+got+' lampiran':'';
+}
+let sbLoading=false;
+async function loadFromServer(silent){
+  if(!SB_SESSION||!navigator.onLine||sbLoading)return;
+  sbLoading=true;
+  try{
+    const r=await sbApi('reports.php?action=list');
+    if(!r||!r.ok){if(!silent)toast((r&&r.error)||'Gagal memuat status dari server');return;}
+    const srv=r.data.map(x=>({
+      id:x.id,nama:x.nama,telp:x.hp||'',deskripsi:x.ket||'',desk:x.ket||'',sev:x.sev||'Tinggi',
+      lat:x.lat,lng:x.lng,ts:x.ts,status:sbMapStatus(x.status),catatan:x.catatan||'',riwayat:x.riwayat||[],server:true,
+      media:(x.media||[]).map(mm=>({name:mm.type+'.jpg',dataUrl:mm.url,isVideo:mm.type==='video'}))
+    }));
+    const srvIds=new Set(srv.map(x=>x.id));
+    // laporan lokal yang belum ada di server (offline/pending) dipertahankan; salinan lokal lama
+    // (id RPT-... dari versi sebelumnya) yang sama dengan laporan server dibuang agar tidak dobel
+    const keep=reports.filter(l=>!l.server&&!srvIds.has(l.id)&&!srv.some(s=>
+      sbRound(s.lat)===sbRound(l.lat)&&sbRound(s.lng)===sbRound(l.lng)&&Math.abs(s.ts-l.ts)<600000));
+    const before=JSON.stringify(reports.map(x=>[x.id,x.status,x.catatan||'']));
+    reports=srv.concat(keep).sort((a,b)=>b.ts-a.ts);
+    save();
+    if(before!==JSON.stringify(reports.map(x=>[x.id,x.status,x.catatan||'']))){renderAll();if(typeof plotBigMap==='function')plotBigMap();}
+  }catch(e){console.warn('sinkron server:',e);if(!silent)toast('Tidak dapat terhubung ke server');}
+  finally{sbLoading=false;}
+}
+// status diperbarui otomatis: tiap 20 dtk, saat aplikasi dibuka kembali, dan saat kembali online
+setInterval(()=>{if(!document.hidden)loadFromServer(true);},20000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadFromServer(true);});
+window.addEventListener('online',()=>loadFromServer(true));
+
+/* ================= STATE ================= */
+const DB_KEY='sibanjir_reports_v1', SET_KEY='sibanjir_settings';
+let reports = JSON.parse(localStorage.getItem(DB_KEY)||'[]');
+let settings = JSON.parse(localStorage.getItem(SET_KEY)||'{"theme":"light"}');
+let formMedia = {foto:[], video:[]};
+let curLoc = null, formMap=null, bigMap=null, formMarker=null;
+let selectedSev = 'Tinggi';
+const STATUSES = ['terkirim','diverifikasi','ditindaklanjuti','selesai'];
+const ST_LABEL = {terkirim:'Terkirim',diverifikasi:'Diverifikasi',ditindaklanjuti:'Ditindaklanjuti',selesai:'Selesai',pending:'Pending'};
+const DEFAULT_CENTER = [-6.2,106.816]; // Jakarta
+
+/* ================= INIT ================= */
+window.addEventListener('load',()=>{
+  document.body.setAttribute('data-theme',settings.theme||'light');
+  document.querySelectorAll('.theme-opt').forEach(t=>t.classList.toggle('active',t.dataset.theme===settings.theme));
+  setTimeout(()=>{document.getElementById('splash').style.display='none';document.getElementById('app').classList.remove('hidden');initMaps();renderAll();renderKnowledge();if(SB_SESSION){enterApp();}else{document.getElementById('loginScreen').style.display='flex';}},1200);
+  window.addEventListener('online',updateNet);window.addEventListener('offline',updateNet);updateNet();
+});
+function updateNet(){const on=navigator.onLine;b=document.getElementById('syncBadge');b.className=on?'online':'offline';b.innerHTML=on?'<i class="fa-solid fa-wifi"></i> Online':'<i class="fa-solid fa-wifi-slash"></i> Offline';if(on)autoSync();}
+function save(){
+  const clean=m=>({name:m.name,isVideo:!!m.isVideo,dataUrl:(m.isVideo||/^blob:/.test(m.dataUrl||''))?'':(m.dataUrl||'')});
+  const slim=reports.map(r=>r.server?Object.assign({},r,{media:(r.media||[]).filter(m=>/^https?:/i.test(m.dataUrl||''))})
+                                    :Object.assign({},r,{media:(r.media||[]).map(clean)}));
+  try{localStorage.setItem(DB_KEY,JSON.stringify(slim));}catch(e){console.warn('penyimpanan lokal penuh',e);}
+}
+
+/* ================= NAV ================= */
+const TITLES={home:'Beranda',form:'Buat Laporan',map:'Peta Banjir',reports:'Laporan Saya',knowledge:'Knowledge Banjir'};
+function goPage(p){
+  if(p==='reports'&&typeof loadFromServer==='function')loadFromServer(true);
+  ['home','form','map','reports','knowledge'].forEach(x=>document.getElementById('page-'+x).classList.toggle('hidden',x!==p));
+  document.querySelectorAll('.nav-item[data-page]').forEach(n=>n.classList.toggle('active',n.dataset.page===p));
+  document.getElementById('pageTitle').textContent=TITLES[p];
+  window.scrollTo(0,0);
+  if(p==='form')setTimeout(fitFormMap,120);
+  if(p==='map')setTimeout(()=>{bigMap&&bigMap.invalidateSize();plotBigMap();},200);
+  if(p==='home'||p==='reports')renderAll();
+}
+
+/* ================= MAPS ================= */
+function initMaps(){
+  formMap=L.map('map',{zoomControl:true}).setView(DEFAULT_CENTER,13);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(formMap);
+  formMap.on('click',e=>setLocation(e.latlng.lat,e.latlng.lng));
+  bigMap=L.map('bigmap').setView(DEFAULT_CENTER,5);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(bigMap);
+  getLocation(false);
+  // peta dibuat saat halaman tersembunyi -> hitung ulang ukuran otomatis saat tampil
+  if(window.ResizeObserver){
+    new ResizeObserver(()=>{formMap.invalidateSize();if(curLoc)formMap.setView([curLoc.lat,curLoc.lng],formMap.getZoom());}).observe(document.getElementById('map'));
+    new ResizeObserver(()=>bigMap.invalidateSize()).observe(document.getElementById('bigmap'));
+  }
+}
+function fitFormMap(){
+  if(!formMap)return;
+  formMap.invalidateSize();
+  if(curLoc)formMap.setView([curLoc.lat,curLoc.lng],16);
+}
+function getLocation(fly){
+  if(!navigator.geolocation){toast('GPS tidak didukung di perangkat ini');return;}
+  toast('Mencari lokasi GPS...');
+  navigator.geolocation.getCurrentPosition(pos=>{
+    setLocation(pos.coords.latitude,pos.coords.longitude,fly);
+  },()=>toast('Gagal mengambil lokasi. Izinkan akses lokasi.'),{enableHighAccuracy:true,timeout:10000});
+}
+function setLocation(lat,lng,fly=true){
+  curLoc={lat,lng};
+  document.getElementById('coordsChip').innerHTML=`<i class="fa-solid fa-location-dot" style="color:var(--danger)"></i> ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+  if(formMarker)formMarker.setLatLng([lat,lng]);
+  else formMarker=L.marker([lat,lng],{draggable:true}).addTo(formMap).on('dragend',e=>setLocation(e.target.getLatLng().lat,e.target.getLatLng().lng,false));
+  if(fly)formMap.flyTo([lat,lng],16,{duration:1});
+  toast('Lokasi ditandai ✓');
+}
+function sevColor(sev){return {Rendah:'#3b82f6',Sedang:'#f59e0b',Tinggi:'#ef4444',Kritis:'#7f1d1d'}[sev]||'#3b82f6';}
+function plotBigMap(){
+  if(!bigMap)return;
+  bigMap.eachLayer(l=>{if(l instanceof L.Marker||l instanceof L.CircleMarker)bigMap.removeLayer(l);});
+  const pts=reports.filter(r=>r.lat&&r.lng);
+  pts.forEach(r=>{
+    L.circleMarker([r.lat,r.lng],{radius:9,color:'#fff',weight:2,fillColor:sevColor(r.sev),fillOpacity:.9})
+      .addTo(bigMap).bindPopup(`<b>${r.sev}</b> • ${r.deskripsi?r.deskripsi.slice(0,80):''}<br><small>${ST_LABEL[r.status]||''}</small>`);
+  });
+  if(pts.length)bigMap.fitBounds(pts.map(r=>[r.lat,r.lng]),{padding:[40,40],maxZoom:13});
+}
+
+/* ================= SEVERITY ================= */
+document.querySelectorAll('.sev-opt').forEach(el=>el.addEventListener('click',()=>{
+  document.querySelectorAll('.sev-opt').forEach(x=>x.classList.remove('active'));
+  el.classList.add('active');selectedSev=el.dataset.sev;
+}));
+
+/* ================= MEDIA ================= */
+/* ===== MEDIA via PLUGIN CORDOVA (navigator.camera & navigator.device.capture) ===== */
+function fsBlob(url){ // FILE_URI/CDVFILE -> Blob
+  return new Promise((res,rej)=>window.resolveLocalFileSystemURL(url,f=>f.file(b=>res(b),rej),rej));
+}
+function blobToDataUrl(blob){
+  return new Promise(res=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.readAsDataURL(blob);});
+}
+function addFotoFromUri(uri){
+  fsBlob(uri).then(async blob=>{
+    if(formMedia.foto.length>=5)return toast('Maksimal 5 foto per laporan');
+    formMedia.foto.push({name:'foto.jpg',blob,dataUrl:await blobToDataUrl(blob),isVideo:false});
+    renderPreviews();
+  }).catch(()=>toast('Gagal membaca foto'));
+}
+function addVideoFromUri(uri,name){
+  fsBlob(uri).then(blob=>{
+    if(formMedia.video.length>=2)return toast('Maksimal 2 video per laporan');
+    formMedia.video.push({name:name||'video.mp4',file:blob,dataUrl:URL.createObjectURL(blob),isVideo:true});
+    renderPreviews();
+  }).catch(()=>toast('Gagal membaca video'));
+}
+function pickMedia(type,camera){
+  const cam=navigator.camera;
+  const onErr=e=>{if(!/cancel/i.test(String(e)))toast('Akses media dibatalkan/ditolak');};
+  if(!cam){ // fallback bila plugin belum terpasang (mis. dibuka di browser biasa)
+    const inp=document.getElementById(type==='foto'?'fFoto':'fVideo');
+    inp.removeAttribute('capture');inp.click();return;
+  }
+  if(type==='foto'){
+    cam.getPicture(addFotoFromUri,onErr,{
+      quality:80,
+      destinationType:cam.DestinationType.FILE_URI,
+      sourceType:camera?cam.PictureSourceType.CAMERA:cam.PictureSourceType.PHOTOLIBRARY,
+      mediaType:cam.MediaType.PICTURE,
+      correctOrientation:true,targetWidth:1600,targetHeight:1600,
+      saveToPhotoAlbum:false
+    });
+  }else{
+    if(camera&&navigator.device&&navigator.device.capture){
+      navigator.device.capture.captureVideo(clips=>{
+        clips.forEach(c=>addVideoFromUri(c.fullPath,'rekaman.mp4'));
+      },onErr,{limit:2,duration:30});
+    }else{
+      cam.getPicture(addVideoFromUri,onErr,{
+        destinationType:cam.DestinationType.FILE_URI,
+        sourceType:cam.PictureSourceType.PHOTOLIBRARY,
+        mediaType:cam.MediaType.VIDEO
+      });
+    }
+  }
+}
+// debug: pastikan plugin ter-load
+console.log('[SiBanjir] camera:',typeof navigator.camera,'capture:',typeof (navigator.device&&navigator.device.capture));
+async function handleMedia(input,type){
+  const files=[...input.files];input.value='';
+  for(const f of files){
+    if(type==='foto'){
+      if(formMedia.foto.length>=5){toast('Maksimal 5 foto per laporan');break;}
+      try{const c=await sbShrink(f);
+        formMedia.foto.push({name:(f.name||'foto').replace(/\.\w+$/,'')+'.jpg',dataUrl:c.dataUrl,blob:c.blob,isVideo:false});}
+      catch(e){toast('Foto tidak dapat dibaca: '+(f.name||''));}
+    }else{
+      if(f.size>60*1024*1024){toast('Video terlalu besar (maks 60 MB)');continue;}
+      if(formMedia.video.length>=2){toast('Maksimal 2 video per laporan');break;}
+      formMedia.video.push({name:f.name||'video.mp4',file:f,dataUrl:URL.createObjectURL(f),isVideo:true});
+    }
+    renderPreviews();
+  }
+}
+function renderPreviews(){
+  ['foto','video'].forEach(type=>{
+    const box=document.getElementById(type+'Preview');box.innerHTML='';
+    formMedia[type].forEach((m,i)=>{
+      const d=document.createElement('div');d.className='preview-item';
+      d.innerHTML=(m.isVideo?`<video src="${m.dataUrl}" muted></video>`:`<img src="${m.dataUrl}">`)
+        +`<span class="type-tag">${m.isVideo?'VIDEO':'FOTO'}</span><button class="del" onclick="delMedia('${type}',${i})"><i class="fa-solid fa-xmark"></i></button>`;
+      box.appendChild(d);
+    });
+  });
+}
+function delMedia(type,i){formMedia[type].splice(i,1);renderPreviews();}
+
+/* ================= SUBMIT & SYNC ================= */
+function submitReport(){
+  const nama=fNama.value.trim(),telp=fTelp.value.trim(),desk=fDesk.value.trim();
+  if(!nama)return toast('Nama pelapor wajib diisi');
+  if(!telp)return toast('No. HP wajib diisi');
+  if(!formMedia.foto.length)return toast('Minimal 1 foto kejadian wajib dilampirkan');
+  if(!curLoc)return toast('Tandai lokasi kejadian terlebih dahulu');
+  if(!desk)return toast('Deskripsi kejadian wajib diisi');
+  const online=!!(navigator.onLine&&SB_SESSION);
+  const r={id:'RPT-'+Date.now(),nama,telp,desk,deskripsi:desk,sev:selectedSev,lat:curLoc.lat,lng:curLoc.lng,
+    media:[...formMedia.foto,...formMedia.video],ts:Date.now(),
+    status:online?'terkirim':'pending',offline:!online};
+  reports.unshift(r);save();
+  // kirim ke server (foto & video sebagai berkas) agar muncul di menu Verifikasi Laporan web
+  if(online){
+    sbProg(0,'Mengirim laporan…');
+    sbUploadReport(r,p=>sbProg(p)).then(res=>{
+      sbProg(null);
+      if(res&&res.ok){r.id=res.data.id;r.server=true;r.offline=false;r.err='';r.status=sbMapStatus(res.data.status);save();renderAll();
+        toast('✅ Laporan '+res.data.id+' terkirim ke '+res.data.city+sbMsgMedia(res));loadFromServer(true);}
+      else{r.status='pending';r.offline=true;r.err=(res&&res.error)||'Gagal mengirim';save();renderAll();
+        toast('⚠️ '+r.err+' — laporan disimpan & akan dicoba lagi');}
+    }).catch(e=>{sbProg(null);r.status='pending';r.offline=true;r.err=String(e.message||e);save();renderAll();toast('⚠️ '+r.err);});
+  }else toast('Laporan disimpan, akan tersinkron saat online');
+  // reset form
+  fNama.value=fTelp.value=fDesk.value='';formMedia={foto:[],video:[]};renderPreviews();curLoc=null;
+  document.getElementById('coordsChip').innerHTML='<i class="fa-solid fa-location-dot"></i> -';
+  if(formMarker){formMap.removeLayer(formMarker);formMarker=null;}
+  goPage('reports');
+}
+function autoSync(){if(navigator.onLine)syncNow(true);}
+async function syncNow(silent){
+  const pending=reports.filter(r=>r.status==='pending'&&!r.server);
+  if(!pending.length){if(!silent)toast('Tidak ada laporan pending');loadFromServer(true);return;}
+  if(!SB_SESSION){if(!silent)toast('Masuk dulu untuk menyinkronkan laporan');return;}
+  toast(`Menyinkronkan ${pending.length} laporan...`);
+  let ok=0,lastErr='';
+  for(const r of pending){
+    sbProg(0,'Mengunggah '+r.id+'…');
+    const res=await sbUploadReport(r,p=>sbProg(p,'Mengunggah '+r.id+'… '+p+'%'));
+    sbProg(null);
+    if(res&&res.ok){r.id=res.data.id;r.server=true;r.offline=false;r.err='';r.status=sbMapStatus(res.data.status);ok++;}
+    else{r.err=(res&&res.error)||'Gagal mengirim';lastErr=r.err;}
+  }
+  save();await loadFromServer(true);renderAll();if(typeof plotBigMap==='function')plotBigMap();
+  toast(ok===pending.length?'Sinkronisasi berhasil ✓':'⚠️ '+lastErr);
+}
+
+/* ================= RENDER ================= */
+function timeAgo(ts){const m=Math.floor((Date.now()-ts)/60000);if(m<1)return'baru saja';if(m<60)return m+' mnt lalu';const h=Math.floor(m/60);if(h<24)return h+' jam lalu';return Math.floor(h/24)+' hari lalu';}
+function statusBadge(st){const map={terkirim:'st-terkirim',diverifikasi:'st-diverifikasi',ditindaklanjuti:'st-ditindaklanjuti',selesai:'st-selesai',pending:'st-pending'};return `<span class="st ${map[st]}"><i class="fa-solid fa-circle"></i>${ST_LABEL[st]}</span>`;}
+function cardHTML(r){
+  const thumb=r.media[0]?(r.media[0].isVideo?`<video class="thumb" src="${r.media[0].dataUrl}" muted></video>`:`<img class="thumb" src="${r.media[0].dataUrl}">`):`<div class="thumb"></div>`;
+  return `<div class="report-card" onclick="openDetail('${r.id}')" style="cursor:pointer">
+    <div class="rc-top">${thumb}<div class="rc-body">
+      <div class="rc-title">${r.deskripsi.slice(0,55)}${r.deskripsi.length>55?'…':''}</div>
+      <div class="rc-loc"><i class="fa-solid fa-location-dot"></i>${r.lat.toFixed(4)}, ${r.lng.toFixed(4)}</div>
+      <div class="rc-meta"><span class="badge sev-${r.sev.toLowerCase()}">${r.sev}</span>${statusBadge(r.status)}<span class="rc-time">${timeAgo(r.ts)}</span></div>
+      <div class="media-count"><i class="fa-solid fa-photo-film"></i> ${r.media.filter(m=>!m.isVideo).length} foto • ${r.media.filter(m=>m.isVideo).length} video</div>${r.err&&!r.server?`<div class="media-count" style="color:#f87171">⚠ ${String(r.err).replace(/[<>&]/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;"}[c]))}</div>`:""}
+    </div></div></div>`;
+}
+function renderAll(){
+  document.getElementById('stTotal').textContent=reports.length;
+  document.getElementById('stProses').textContent=reports.filter(r=>['terkirim','diverifikasi','ditindaklanjuti'].includes(r.status)).length;
+  document.getElementById('stSelesai').textContent=reports.filter(r=>r.status==='selesai').length;
+  document.getElementById('stPending').textContent=reports.filter(r=>r.status==='pending').length;
+  document.getElementById('homeReports').innerHTML=reports.slice(0,3).map(cardHTML).join('')||emptyHTML();
+  document.getElementById('reportList').innerHTML=reports.map(cardHTML).join('')||emptyHTML();
+  const pend=reports.filter(r=>r.status==='pending').length;
+  document.getElementById('syncInfo').textContent=pend?`${pend} laporan dalam antrian sinkronisasi.`:'Semua laporan tersinkron.';
+}
+function emptyHTML(){return `<div style="text-align:center;padding:40px 20px;color:var(--muted)"><i class="fa-solid fa-folder-open" style="font-size:42px;margin-bottom:12px;display:block"></i>Belum ada laporan.<br><small>Mulai buat laporan pertama Anda!</small></div>`;}
+
+/* ================= DETAIL ================= */
+function openDetail(id){
+  const r=reports.find(x=>x.id===id);if(!r)return;
+  const gallery=r.media.map(m=>m.isVideo?`<video src="${m.dataUrl}" controls style="width:100%;border-radius:12px;margin-bottom:10px"></video>`:`<img src="${m.dataUrl}" style="width:100%;border-radius:12px;margin-bottom:10px">`).join('');
+  const tl=STATUSES.map((s,i)=>{
+    const done=STATUSES.indexOf(r.status)>=i||r.status==='selesai';
+    const dates={terkirim:'Laporan diterima sistem',diverifikasi:'Diverifikasi petugas BPBD/DPUPR',ditindaklanjuti:'Tim tanggap darurat diturunkan',selesai:'Penanganan selesai & terverifikasi'};
+    return `<div class="tl-item ${done?'done':''}"><div class="tl-t">${ST_LABEL[s]}</div><div class="tl-d">${dates[s]}</div></div>`;
+  }).join('');
+  document.getElementById('detailContent').innerHTML=`
+    <div class="sheet-handle"></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+      <h3 style="margin:0">Detail Laporan</h3><span class="badge sev-${r.sev.toLowerCase()}">${r.sev}</span>
+    </div>
+    ${r.media[0]&&!r.media[0].isVideo?`<img class="detail-hero" src="${r.media[0].dataUrl}">`:''}
+    <div class="detail-row"><div class="di"><i class="fa-solid fa-hashtag"></i></div><div><div class="dt">ID Laporan</div><div class="dd">${r.id}</div></div></div>
+    <div class="detail-row"><div class="di"><i class="fa-solid fa-user"></i></div><div><div class="dt">Pelapor</div><div class="dd">${r.nama} • ${r.telp}</div></div></div>
+    <div class="detail-row"><div class="di"><i class="fa-solid fa-location-dot"></i></div><div><div class="dt">Koordinat</div><div class="dd">${r.lat.toFixed(6)}, ${r.lng.toFixed(6)} <a href="https://www.google.com/maps?q=${r.lat},${r.lng}" target="_blank" style="color:var(--primary);font-size:12px">buka di Maps</a></div></div></div>
+    <div class="detail-row" style="border:none"><div class="di"><i class="fa-solid fa-note-sticky"></i></div><div><div class="dt">Deskripsi</div><div class="dd" style="font-weight:400">${r.deskripsi}</div></div></div>
+    <div class="form-label" style="margin-top:16px"><i class="fa-solid fa-photo-film"></i> Lampiran (${r.media.length})</div>
+    ${gallery||'<div style="font-size:12px;color:var(--muted)">Tidak ada lampiran</div>'}
+    <div class="form-label" style="margin-top:8px"><i class="fa-solid fa-timeline"></i> Status Penanganan</div>
+    <div class="timeline">${tl}</div>
+    ${r.catatan?`<div class="form-label" style="margin-top:12px"><i class="fa-solid fa-comment-dots"></i> Catatan Petugas</div><div style="font-size:13px;line-height:1.6;color:var(--text)">${String(r.catatan).replace(/[<>&]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]))}</div>`:''}
+    <button class="btn btn-primary" style="margin-top:14px" onclick="closeModal('detailModal')">Tutup</button>`;
+  openModal('detailModal');
+}
+
+/* ================= KNOWLEDGE ================= */
+/* Ganti 'url' dengan lokasi file PDF/PPT Anda (path relatif atau link http/https). */
+const KNOWLEDGE=[
+ {id:'medan',kota:'Medan',icon:'fa-tree-city',tag:'Sungai Deli, Babura & Belawan',
+  penyebab:['Luapan Sungai Deli dan Babura saat hujan deras di hulu','Sedimentasi sungai dan penyempitan alur','Alih fungsi lahan dan permukiman di bantaran'],
+  rawan:['Bantaran Sungai Deli dan Babura','Kawasan rendah di utara menuju Belawan'],
+  mitigasi:['Normalisasi sungai dan pengerukan sedimen','Pembenahan drainase kota','Penataan bantaran dan edukasi kesiapsiagaan warga'],
+  docs:[{t:'Panduan Kesiapsiagaan Banjir Medan',type:'pdf',url:'knowledge/medan-panduan.pdf',info:'Panduan PDF'},{t:'Materi Edukasi Banjir Medan',type:'ppt',url:'knowledge/medan-materi.pptx',info:'Presentasi PPT'}]},
+ {id:'manado',kota:'Manado',icon:'fa-mountain',tag:'Banjir bandang dari perbukitan & sungai Tondano',
+  penyebab:['Topografi perbukitan dekat pesisir: air hujan mengalir cepat ke kota','Luapan sungai (misalnya Tondano) dan banjir bandang disertai longsor','Berkurangnya tutupan lahan di hulu dan permukiman di bantaran'],
+  rawan:['Bantaran sungai yang melintasi kota','Kawasan pesisir dan dataran rendah dekat muara','Lereng perbukitan yang rawan longsor'],
+  mitigasi:['Normalisasi sungai dan perbaikan drainase','Penghijauan dan konservasi daerah hulu','Peringatan dini dan jalur evakuasi menjauhi sungai dan lereng'],
+  docs:[{t:'Panduan Kesiapsiagaan Banjir Manado',type:'pdf',url:'knowledge/manado-panduan.pdf',info:'Panduan PDF'},{t:'Materi Edukasi Banjir Manado',type:'ppt',url:'knowledge/manado-materi.pptx',info:'Presentasi PPT'}]},
+ {id:'banjarmasin',kota:'Banjarmasin',icon:'fa-water',tag:'Kota seribu sungai, rawa & pasang surut',
+  penyebab:['Dataran sangat rendah dengan banyak sungai dan rawa','Pengaruh pasang surut dari sungai besar (Barito, Martapura) dan laut','Kiriman air dari hulu (kawasan Pegunungan Meratus) saat hujan ekstrem'],
+  rawan:['Permukiman tepi sungai dan kanal','Kawasan rendah saat pasang tinggi bertemu hujan'],
+  mitigasi:['Pengelolaan kanal/sungai dan pintu air','Menjaga rawa sebagai daerah tampungan, bukan ditimbun','Rumah panggung dan kesiapan evakuasi saat pasang'],
+  docs:[{t:'Panduan Kesiapsiagaan Banjir Banjarmasin',type:'pdf',url:'knowledge/banjarmasin-panduan.pdf',info:'Panduan PDF'},{t:'Materi Edukasi Banjir Banjarmasin',type:'ppt',url:'knowledge/banjarmasin-materi.pptx',info:'Presentasi PPT'}]},
+ {id:'bima',kota:'Kota Bima',icon:'fa-house-flood-water',tag:'Banjir bandang dari DAS curam',
+  penyebab:['Daerah aliran sungai pendek dan curam: air naik dan turun sangat cepat','Hutan di hulu berkurang sehingga limpasan hujan meningkat','Sungai di dalam kota (misalnya Padolo dan Melayu) meluap dan membawa material'],
+  rawan:['Sepanjang bantaran sungai di tengah kota','Kawasan rendah dekat muara dan pesisir Teluk Bima'],
+  mitigasi:['Rehabilitasi hutan dan lahan di hulu','Pembenahan sungai, tanggul, dan drainase','Peringatan dini hujan deras dan evakuasi cepat ke tempat tinggi'],
+  docs:[{t:'Panduan Kesiapsiagaan Banjir Kota Bima',type:'pdf',url:'knowledge/bima-panduan.pdf',info:'Panduan PDF'},{t:'Materi Edukasi Banjir Kota Bima',type:'ppt',url:'knowledge/bima-materi.pptx',info:'Presentasi PPT'}]},
+ {id:'gorontalo',kota:'Gorontalo',icon:'fa-droplet',tag:'Danau Limboto & sungai Bone-Bolango',
+  penyebab:['Danau Limboto mengalami sedimentasi dan pendangkalan sehingga daya tampung menurun','Luapan sungai seperti Bone dan Bolango saat hujan deras di hulu','Alih fungsi lahan dan permukiman di sekitar danau dan bantaran'],
+  rawan:['Sekitar Danau Limboto','Bantaran sungai Bone-Bolango','Kawasan rendah di kota dan sekitarnya'],
+  mitigasi:['Pengerukan dan penataan Danau Limboto','Normalisasi sungai dan pengelolaan sampah/eceng gondok','Pemantauan curah hujan dan kesiapsiagaan warga di sekitar danau'],
+  docs:[{t:'Panduan Kesiapsiagaan Banjir Gorontalo',type:'pdf',url:'knowledge/gorontalo-panduan.pdf',info:'Panduan PDF'},{t:'Materi Edukasi Banjir Gorontalo',type:'ppt',url:'knowledge/gorontalo-materi.pptx',info:'Presentasi PPT'}]},
+ {id:'semarang',kota:'Semarang',icon:'fa-anchor',tag:'Rob pesisir & penurunan tanah',
+  penyebab:['Banjir rob dari air laut pasang di kawasan pesisir','Penurunan muka tanah yang membuat area utara makin rendah','Limpasan dari wilayah atas (perbukitan) saat hujan deras'],
+  rawan:['Pesisir utara (Tanjung Emas, Kota Lama, Genuk)','Area sekitar Tawang dan Kali Semarang'],
+  mitigasi:['Banjir Kanal Barat & Timur serta sistem polder dan rumah pompa','Tanggul laut dan pengendalian pengambilan air tanah','Peninggian jalan/rumah dan kolam retensi'],
+  docs:[{t:'Panduan Kesiapsiagaan Banjir Semarang',type:'pdf',url:'knowledge/semarang-panduan.pdf',info:'Panduan PDF'},{t:'Materi Edukasi Banjir Semarang',type:'ppt',url:'knowledge/semarang-materi.pptx',info:'Presentasi PPT'}]}
+];
+function renderKnowledge(){
+  const ul=a=>'<ul>'+a.map(x=>`<li>${x}</li>`).join('')+'</ul>';
+  document.getElementById('knowledgeList').innerHTML=KNOWLEDGE.map(k=>`
+    <div class="k-card" id="k-${k.id}">
+      <div class="k-head" onclick="toggleK('${k.id}')">
+        <div class="k-ico"><i class="fa-solid ${k.icon}"></i></div>
+        <div><div class="kt">${k.kota}</div><div class="ks">${k.tag}</div></div>
+        <i class="fa-solid fa-chevron-down chev"></i>
+      </div>
+      <div class="k-body">
+        <div class="k-sec">Penyebab banjir</div>${ul(k.penyebab)}
+        <div class="k-sec">Wilayah rawan</div>${ul(k.rawan)}
+        <div class="k-sec">Upaya mitigasi</div>${ul(k.mitigasi)}
+        <div class="k-sec">Dokumen (baca / unduh)</div>
+        ${k.docs.map((d,i)=>`<div class="k-doc ${d.type}" onclick="openDoc('${k.id}',${i})">
+          <div class="kd-ico"><i class="fa-solid ${d.type==='pdf'?'fa-file-pdf':'fa-file-powerpoint'}"></i></div>
+          <div><div class="dn">${d.t}</div><div class="dm">${d.info}</div></div>
+          <a class="kd-dl" href="${d.url}" download onclick="event.stopPropagation()" title="Unduh"><i class="fa-solid fa-download"></i></a>
+        </div>`).join('')}
+      </div>
+    </div>`).join('');
+}
+function toggleK(id){document.getElementById('k-'+id).classList.toggle('open');}
+function openDoc(kid,i){
+  const d=KNOWLEDGE.find(k=>k.id===kid).docs[i];
+  const abs=new URL(d.url,location.href).href;
+  document.getElementById('docTitle').textContent=d.t;
+  document.getElementById('docOpen').href=d.url;
+  const dl=document.getElementById('docDl');dl.href=d.url;dl.setAttribute('download','');
+  // PDF dibaca langsung; PPT lewat Office Online Viewer (butuh URL publik)
+  document.getElementById('docFrame').src=d.type==='pdf'?d.url:'https://view.officeapps.live.com/op/embed.aspx?src='+encodeURIComponent(abs);
+  openModal('docModal');
+}
+function closeDoc(){closeModal('docModal');setTimeout(()=>{document.getElementById('docFrame').src='about:blank';},300);}
+
+/* ================= THEME & MODAL ================= */
+function setTheme(t){settings.theme=t;localStorage.setItem(SET_KEY,JSON.stringify(settings));document.body.setAttribute('data-theme',t);document.querySelectorAll('.theme-opt').forEach(x=>x.classList.toggle('active',x.dataset.theme===t));toast('Tema diubah: '+t);}
+function openModal(id){document.getElementById(id).classList.add('open');}
+function closeModal(id){document.getElementById(id).classList.remove('open');}
+let toastTimer;
+function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2600);}
+</script>
+  <script type="text/javascript" src="cordova.js"></script>
+</body>
+</html>
